@@ -13,7 +13,7 @@ namespace HybridShooter.Monster.Behaviour.Tests
         // 테스트 전체가 카메라 하나를 공유한다 (원점, +Z 를 바라봄).
         public Transform ViewPoint => SharedViewCamera().transform;
         private static Camera sharedViewCamera;
-        public PlayerTrackingInfo PlayerTrackingInfo => new PlayerTrackingInfo{Forward = Vector3.forward, Position = Position, Rotation = Quaternion.identity};
+        public PlayerTrackingInfo PlayerTrackingInfo => new PlayerTrackingInfo{Position = Position};
         public Vector3 Position { get; set; }
 
         public Faction Faction => Faction.Player;

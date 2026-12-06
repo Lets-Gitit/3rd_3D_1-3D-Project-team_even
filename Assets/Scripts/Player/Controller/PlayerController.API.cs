@@ -94,8 +94,6 @@ namespace HybridShooter.Player
         public void SetPlayerTrackingInfo()
         {
             playerTrackingInfo.Position = transform.position;
-            playerTrackingInfo.Rotation = transform.rotation;
-            playerTrackingInfo.Forward = transform.forward;
         }
         
         /// <summary>worldDirection: 월드 기준, 수평, 크기 0~1 (스틱 기울기 반영)</summary>

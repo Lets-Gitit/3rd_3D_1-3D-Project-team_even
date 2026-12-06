@@ -37,7 +37,7 @@ namespace HybridShooter.Monster.Behaviour.Tests
         {
             public Transform Root { get; set; }
             public Transform ViewPoint => Root;
-            public PlayerTrackingInfo PlayerTrackingInfo => new PlayerTrackingInfo(Root.position, Root.forward, Root.rotation);
+            public PlayerTrackingInfo PlayerTrackingInfo => new PlayerTrackingInfo(Root.position);
             public Vector3 Position { get => Root.position; set => Root.position = value; }
             public Faction Faction => Faction.Player;
             public bool IsAlive => true;

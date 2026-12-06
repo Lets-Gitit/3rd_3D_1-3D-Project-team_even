@@ -22,14 +22,10 @@ namespace HybridShooter.Core.Contracts
     public class PlayerTrackingInfo
     {
         public Vector3 Position;
-        public Vector3 Forward;
-        public Quaternion Rotation;
         public PlayerTrackingInfo(){}
-        public PlayerTrackingInfo(Vector3 pos, Vector3 forward, Quaternion rot)
+        public PlayerTrackingInfo(Vector3 pos)
         {
             Position = pos;
-            Forward = forward;
-            Rotation = rot;
         }
     }
     /// <summary>

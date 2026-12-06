@@ -127,7 +127,7 @@ namespace HybridShooter.Monster.Behaviour.Tests
         // 장판 피해 대상: 위치만 갖고, 받은 피해를 기록한다
         private sealed class RecordingPlayer : IPlayerTarget, IDamageable
         {
-            public RecordingPlayer(Vector3 position) => PlayerTrackingInfo = new PlayerTrackingInfo(position, Vector3.forward, Quaternion.identity);
+            public RecordingPlayer(Vector3 position) => PlayerTrackingInfo = new PlayerTrackingInfo(position);
 
             public Transform Root => null;
             public Transform ViewPoint => null;

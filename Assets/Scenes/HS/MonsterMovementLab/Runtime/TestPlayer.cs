@@ -152,8 +152,6 @@ namespace HybridShooter.Monster.MovementLab
         private void LateUpdate()
         {
             playerTrackingInfo.Position = transform.position;
-            playerTrackingInfo.Forward = transform.forward;
-            playerTrackingInfo.Rotation = transform.rotation;
         }
 
         #endregion
