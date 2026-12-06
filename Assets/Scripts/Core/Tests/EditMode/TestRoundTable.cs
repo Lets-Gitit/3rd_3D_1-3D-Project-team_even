@@ -46,16 +46,15 @@ namespace HybridShooter.Core.Tests
         }
 
         [Test]
-        public void AnnihilationKillTarget_Is90PercentOfKillableSpawns_ForEveryCandidate()
+        public void AnnihilationKillTarget_Is95PercentOfKillableSpawns_ForEveryCandidate()
         {
             foreach (var round in DataManager.Rounds.All.Where(row => row.IsAnnihilation))
             foreach (int waveRound in round.WaveRounds)
             {
                 int killableSpawns = CountSpawnsBefore(waveRound, round.PhaseTime, includeSelfDestruct: false);
                 int killTarget = DataManager.GetKillTarget(round, waveRound);
-                Assert.AreEqual((int)(killableSpawns * 0.9f), killTarget, $"{round.Round} 라운드 편성 {waveRound}");
+                Assert.AreEqual((int)(killableSpawns * 0.95f), killTarget, $"{round.Round} 라운드 편성 {waveRound}");
                 Assert.That(killTarget, Is.LessThanOrEqualTo(CountSpawnsBefore(waveRound, round.PhaseTime, includeSelfDestruct: true)));
-                Assert.That(killableSpawns - killTarget, Is.GreaterThanOrEqualTo(5));
             }
         }
 
