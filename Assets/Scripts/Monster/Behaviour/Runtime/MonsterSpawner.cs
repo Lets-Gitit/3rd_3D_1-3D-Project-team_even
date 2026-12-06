@@ -26,7 +26,7 @@ namespace HybridShooter.Monster.Behaviour
         private readonly ISpawnZoneProvider spawnZones;
         private readonly int groupSeed;  // Herd 방향. 실행마다 무작위라 라운드마다 방향이 바뀐다
         private readonly SpawnNest nest;  // Nest·Crowd 패턴일 때만. 같은 웨이브·같은 StartDelay·같은 패턴의 스포너와 공유한다
-        private readonly CrowdController crowd;  // Crowd 패턴일 때만. 소환한 몬스터를 이 묶음에 배정한다 (null = 직접 추적)
+        private readonly ISpawnGroup spawnGroup;  // Crowd 패턴일 때만. 소환한 몬스터를 이 묶음에 배정한다 (null = 직접 추적)
 
         // ── 진행 상태 ──
         private float elapsedTime;  // 초, 이 실행이 시작된 뒤 지난 시간
@@ -36,8 +36,10 @@ namespace HybridShooter.Monster.Behaviour
         // Count 마리를 다 처리했거나 Stop 됐으면 true. 상태 조회와 자기 Tick 가드용 (부모는 Finished 로 안다)
         public bool IsFinished => isStopped || spawnedCount >= spawner.Count;
 
-        // 소환한 몬스터를 배정하는 군중 묶음. null = Crowd 패턴 아님. MonsterWave 가 묶음의 소환 완료를 판단할 때 읽는다
-        public CrowdController Crowd => crowd;
+        // 소환한 몬스터를 배정하는 군중 묶음. null = Crowd 어댑터가 아님. 기존 호출부 호환용
+        public CrowdController Crowd => (spawnGroup as CrowdSpawnGroup)?.Crowd;
+
+        public ISpawnGroup SpawnGroup => spawnGroup;
 
         // 마지막 소환 차례를 처리한 Tick 에서 정확히 한 번 발행. Stop 때는 발행하지 않는다 (멈춘 쪽이 이미 안다)
         public event Action<MonsterSpawner> Finished;
@@ -52,15 +54,28 @@ namespace HybridShooter.Monster.Behaviour
         /// <param name="crowd">웨이브가 나눠 준 군중 묶음 (Crowd 패턴만, 다른 패턴은 null)</param>
         /// <exception cref="ArgumentNullException">Crowd 패턴인데 crowd 가 null 일 때</exception>
         public MonsterSpawner(WaveSpawnerDef spawner, IMonsterFactory monsterFactory, ISpawnZoneProvider spawnZones, SpawnNest sharedNest = null, CrowdController crowd = null)
+            : this(CreateCrowdGroup(spawner, crowd), spawner, monsterFactory, spawnZones, sharedNest)
+        {
+        }
+
+        private static ISpawnGroup CreateCrowdGroup(WaveSpawnerDef spawner, CrowdController crowd)
+        {
+            if (spawner.SpawnPattern == SpawnPattern.Crowd && crowd == null)
+                throw new ArgumentNullException(nameof(crowd), $"스포너 {spawner.Id}: Crowd 패턴은 군중 묶음(CrowdController)이 필요하다");
+            return crowd == null ? null : new CrowdSpawnGroup(crowd);
+        }
+
+        /// <summary>소환 직후 소비자를 연결한다. 묶음 완료 통지는 소유 Wave가 담당한다.</summary>
+        public MonsterSpawner(ISpawnGroup spawnGroup, WaveSpawnerDef spawner, IMonsterFactory monsterFactory, ISpawnZoneProvider spawnZones, SpawnNest sharedNest = null)
         {
             bool isCrowdPattern = spawner.SpawnPattern == SpawnPattern.Crowd;
-            if (isCrowdPattern && crowd == null)
-                throw new ArgumentNullException(nameof(crowd), $"스포너 {spawner.Id}: Crowd 패턴은 군중 묶음(CrowdController)이 필요하다");
+            if (isCrowdPattern && spawnGroup == null)
+                throw new ArgumentNullException(nameof(spawnGroup));
 
             this.spawner = spawner;
             this.monsterFactory = monsterFactory;
             this.spawnZones = spawnZones;
-            this.crowd = crowd;
+            this.spawnGroup = spawnGroup;
             groupSeed = Random.Range(int.MinValue, int.MaxValue);
 
             bool usesNest = spawner.SpawnPattern == SpawnPattern.Nest || isCrowdPattern;
@@ -128,7 +143,7 @@ namespace HybridShooter.Monster.Behaviour
                 if (hasPose == false) continue;
 
                 GameObject monster = monsterFactory.Spawn(spawner.Monster, position, rotation);
-                if (crowd != null) monster.GetComponent<MonsterMovement>().JoinCrowd(crowd);
+                spawnGroup?.Assign(monster);
                 return;
             }
 

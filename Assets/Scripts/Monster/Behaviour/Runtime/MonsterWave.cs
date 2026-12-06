@@ -4,7 +4,6 @@ using HybridShooter.Core.Contracts;
 using HybridShooter.Core.Data;
 using HybridShooter.Core.Data.Defs;
 using HybridShooter.Monster.Movement;
-using Object = UnityEngine.Object;
 
 namespace HybridShooter.Monster.Behaviour
 {
@@ -37,16 +36,22 @@ namespace HybridShooter.Monster.Behaviour
         /// <param name="crowdControllerTemplate">Crowd 묶음마다 복제할 컨트롤러 (보통 Crowd Controller 프리팹). Crowd 줄이 없으면 null 이어도 된다</param>
         /// <exception cref="InvalidOperationException">Crowd 줄이 있는데 crowdControllerTemplate 이 null 일 때</exception>
         public MonsterWave(WaveDef wave, IMonsterFactory monsterFactory, ISpawnZoneProvider spawnZones, CrowdController crowdControllerTemplate = null)
+            : this(new CrowdSpawnGroupFactory(crowdControllerTemplate), wave, monsterFactory, spawnZones)
+        {
+        }
+
+        /// <summary>같은 StartDelay의 Crowd 행마다 소비 묶음을 하나 생성한다.</summary>
+        public MonsterWave(ISpawnGroupFactory spawnGroups, WaveDef wave, IMonsterFactory monsterFactory, ISpawnZoneProvider spawnZones)
         {
             var nestsByStartDelay = new Dictionary<float, SpawnNest>();
             var crowdNestsByStartDelay = new Dictionary<float, SpawnNest>();
-            var crowdsByStartDelay = new Dictionary<float, CrowdController>();
+            var crowdsByStartDelay = new Dictionary<float, ISpawnGroup>();
 
             foreach (WaveSpawnerDef spawner in wave.Spawners)
             {
                 SpawnNest nest = FindOrCreateNest(spawner, nestsByStartDelay, crowdNestsByStartDelay, spawnZones);
-                CrowdController crowd = FindOrCreateCrowd(wave, spawner, crowdsByStartDelay, crowdControllerTemplate);
-                var runningSpawner = new MonsterSpawner(spawner, monsterFactory, spawnZones, nest, crowd);
+                ISpawnGroup crowd = FindOrCreateCrowd(wave, spawner, crowdsByStartDelay, spawnGroups);
+                var runningSpawner = new MonsterSpawner(crowd, spawner, monsterFactory, spawnZones, nest);
                 runningSpawner.Finished += OnSpawnerFinished;
                 runningSpawners.Add(runningSpawner);
             }
@@ -90,19 +95,16 @@ namespace HybridShooter.Monster.Behaviour
         /// <param name="wave">웨이브 행 (복제본 이름용)</param>
         /// <param name="spawner">스포너 행</param>
         /// <param name="crowdsByStartDelay">이 웨이브에서 만든 묶음 (키 = StartDelay 초)</param>
-        /// <param name="crowdControllerTemplate">복제할 컨트롤러</param>
+        /// <param name="spawnGroups">새 묶음을 생성할 소비자 팩토리</param>
         /// <returns>공유할 묶음. Crowd 패턴이 아니면 null</returns>
-        /// <exception cref="InvalidOperationException">Crowd 패턴인데 템플릿이 null 일 때</exception>
-        private static CrowdController FindOrCreateCrowd(WaveDef wave, WaveSpawnerDef spawner,
-            Dictionary<float, CrowdController> crowdsByStartDelay, CrowdController crowdControllerTemplate)
+        /// <exception cref="InvalidOperationException">소비자 팩토리가 null 묶음을 반환할 때</exception>
+        private static ISpawnGroup FindOrCreateCrowd(WaveDef wave, WaveSpawnerDef spawner,
+            Dictionary<float, ISpawnGroup> crowdsByStartDelay, ISpawnGroupFactory spawnGroups)
         {
             if (spawner.SpawnPattern != SpawnPattern.Crowd) return null;
-            if (crowdsByStartDelay.TryGetValue(spawner.StartDelay, out CrowdController existingCrowd)) return existingCrowd;
-            if (crowdControllerTemplate == null)
-                throw new InvalidOperationException($"웨이브 {wave.Id} 스포너 {spawner.Id}: Crowd 패턴인데 CrowdController 템플릿이 없다 (MonsterWaveDirector 의 Crowd Controller Template 을 연결해야 한다)");
-
-            CrowdController crowd = Object.Instantiate(crowdControllerTemplate);
-            crowd.name = $"Crowd (웨이브 {wave.Id}, {spawner.StartDelay}초)";
+            if (crowdsByStartDelay.TryGetValue(spawner.StartDelay, out ISpawnGroup existingCrowd)) return existingCrowd;
+            ISpawnGroup crowd = spawnGroups.Create(wave, spawner);
+            if (crowd == null) throw new InvalidOperationException("소환 묶음 팩토리가 null을 반환했다");
             crowdsByStartDelay.Add(spawner.StartDelay, crowd);
             return crowd;
         }
@@ -125,15 +127,15 @@ namespace HybridShooter.Monster.Behaviour
         /// </summary>
         public void Stop()
         {
-            var stoppedCrowds = new HashSet<CrowdController>();
+            var stoppedCrowds = new HashSet<ISpawnGroup>();
             foreach (MonsterSpawner spawner in runningSpawners)
             {
                 spawner.Stop();
-                if (spawner.Crowd != null) stoppedCrowds.Add(spawner.Crowd);
+                if (spawner.SpawnGroup != null) stoppedCrowds.Add(spawner.SpawnGroup);
             }
             runningSpawners.Clear();
 
-            foreach (CrowdController crowd in stoppedCrowds) crowd.MarkSpawnFinished();
+            foreach (ISpawnGroup crowd in stoppedCrowds) crowd.Complete();
         }
 
         /// <summary>
@@ -143,7 +145,7 @@ namespace HybridShooter.Monster.Behaviour
         private void OnSpawnerFinished(MonsterSpawner spawner)
         {
             runningSpawners.Remove(spawner);
-            MarkCrowdSpawnFinishedIfLast(spawner.Crowd);
+            MarkCrowdSpawnFinishedIfLast(spawner.SpawnGroup);
             if (runningSpawners.Count > 0) return;
 
             Finished?.Invoke(this);
@@ -153,13 +155,13 @@ namespace HybridShooter.Monster.Behaviour
         /// 같은 묶음을 쓰는 스포너가 더 남지 않았으면 묶음에 소환 완료를 알린다 (소속이 0 이 되면 묶음이 스스로 파괴된다). OnSpawnerFinished 가 부른다.
         /// </summary>
         /// <param name="crowd">방금 끝난 스포너의 묶음. null = Crowd 패턴 아님</param>
-        private void MarkCrowdSpawnFinishedIfLast(CrowdController crowd)
+        private void MarkCrowdSpawnFinishedIfLast(ISpawnGroup crowd)
         {
             if (crowd == null) return;
             foreach (MonsterSpawner running in runningSpawners)
-                if (running.Crowd == crowd) return;
+                if (ReferenceEquals(running.SpawnGroup, crowd)) return;
 
-            crowd.MarkSpawnFinished();
+            crowd.Complete();
         }
     }
 }

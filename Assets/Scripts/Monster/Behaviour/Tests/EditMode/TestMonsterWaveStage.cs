@@ -40,9 +40,9 @@ namespace HybridShooter.Monster.Behaviour.Tests
         }
 
         // Def 생성자가 internal 이라 리플렉션으로 DataManager Build 단계와 같은 생성자를 부른다. Monster 는 Link 하지 않는다 (대역 팩토리는 안 씀)
-        private static WaveSpawnerDef CreateSpawnerDef(int id, int count, float startDelay, float spawnInterval)
+        private static WaveSpawnerDef CreateSpawnerDef(int id, int count, float startDelay, float spawnInterval, string spawnPattern = "Surround")
         {
-            var dto = new WaveSpawnerDto { Id = id, MonsterId = 1002, Count = count, StartDelay = startDelay, SpawnInterval = spawnInterval, SpawnPattern = "Surround" };
+            var dto = new WaveSpawnerDto { Id = id, MonsterId = 1002, Count = count, StartDelay = startDelay, SpawnInterval = spawnInterval, SpawnPattern = spawnPattern };
             return (WaveSpawnerDef)Activator.CreateInstance(typeof(WaveSpawnerDef), BindingFlags.NonPublic | BindingFlags.Instance,
                 null, new object[] { dto, new DataLoadReport() }, null);
         }
@@ -65,6 +65,36 @@ namespace HybridShooter.Monster.Behaviour.Tests
                 null, new object[] { dto, new DataLoadReport() }, null);
             typeof(WaveStageDef).GetProperty(nameof(WaveStageDef.Waves)).SetValue(stage, waves);
             return stage;
+        }
+
+        private sealed class RecordingGroupFactory : ISpawnGroupFactory, ISpawnGroup
+        {
+            public int Created;
+            public int Assigned;
+            public int Completed;
+            public ISpawnGroup Create(WaveDef wave, WaveSpawnerDef spawner) { Created++; return this; }
+            public void Assign(GameObject monster) { Assigned++; }
+            public void Complete() { Completed++; }
+        }
+
+        [Test]
+        public void CustomGroups_StagePassesConsumerAndKeepsFirstSpawnOnNextTick()
+        {
+            var groups = new RecordingGroupFactory();
+            var def = CreateStageDef(500, CreateWaveDef(501, 0f,
+                CreateSpawnerDef(502, 1, 0f, 0f, "Crowd")));
+            var stage = new MonsterWaveStage(groups, def, this, this);
+            int finished = 0;
+            stage.Finished += _ => finished++;
+            stage.Tick(0f);
+            Assert.AreEqual(1, groups.Created);
+            Assert.AreEqual(0, groups.Assigned);
+            stage.Tick(0f);
+            Assert.AreEqual(1, groups.Assigned);
+            Assert.AreEqual(1, groups.Completed);
+            Assert.AreEqual(1, finished);
+            stage.Stop();
+            Assert.AreEqual(1, groups.Completed);
         }
 
         private static void TickRepeatedly(MonsterWaveStage stage, float deltaTime, int frames)

@@ -159,6 +159,74 @@ namespace HybridShooter.Monster.Behaviour.Tests
             Assert.AreEqual(0, finishedCount);
         }
 
+        private sealed class RecordingGroups : ISpawnGroupFactory
+        {
+            public readonly List<RecordingGroup> Groups = new List<RecordingGroup>();
+            public ISpawnGroup Create(WaveDef wave, WaveSpawnerDef spawner)
+            {
+                var group = new RecordingGroup();
+                Groups.Add(group);
+                return group;
+            }
+        }
+
+        private sealed class RecordingGroup : ISpawnGroup
+        {
+            public int Assigned;
+            public int Completed;
+            public void Assign(GameObject monster)
+            {
+                Assert.AreEqual(0, Completed, "배정은 완료보다 먼저 일어나야 한다");
+                Assigned++;
+            }
+            public void Complete() => Completed++;
+        }
+
+        [Test]
+        public void CustomGroups_ShareByDelayAndCompleteAfterLastAssignment()
+        {
+            var groups = new RecordingGroups();
+            var def = CreateWaveDef(400, 0f,
+                CreateSpawnerDef(401, 2, 0f, 1f, "Crowd"),
+                CreateSpawnerDef(402, 1, 0f, 0f, "Crowd"),
+                CreateSpawnerDef(403, 1, 2f, 0f, "Crowd"),
+                CreateSpawnerDef(404, 1, 0f, 0f, "Nest"));
+            var wave = new MonsterWave(groups, def, this, this);
+            Assert.AreEqual(2, groups.Groups.Count);
+            Assert.AreEqual(0, spawnCount);
+            wave.Tick(0f);
+            Assert.AreEqual(2, groups.Groups[0].Assigned);
+            Assert.AreEqual(0, groups.Groups[0].Completed);
+            Assert.AreEqual(2, nestCenterRequests, "Nest와 Crowd 둥지는 분리한다");
+            wave.Tick(1f);
+            Assert.AreEqual(3, groups.Groups[0].Assigned);
+            Assert.AreEqual(1, groups.Groups[0].Completed);
+            wave.Tick(1f);
+            Assert.AreEqual(1, groups.Groups[1].Assigned);
+            Assert.AreEqual(1, groups.Groups[1].Completed);
+            wave.Stop();
+            Assert.AreEqual(1, groups.Groups[0].Completed);
+            Assert.AreEqual(1, groups.Groups[1].Completed);
+        }
+
+        [Test]
+        public void CustomGroups_StopCompletesSharedGroupOnceWithoutFinished()
+        {
+            var groups = new RecordingGroups();
+            var wave = new MonsterWave(groups, CreateWaveDef(410, 0f,
+                CreateSpawnerDef(411, 2, 0f, 1f, "Crowd"),
+                CreateSpawnerDef(412, 2, 0f, 1f, "Crowd")), this, this);
+            int finished = 0;
+            wave.Finished += _ => finished++;
+            wave.Tick(0f);
+            wave.Stop();
+            wave.Stop();
+            wave.Tick(100f);
+            Assert.AreEqual(2, groups.Groups[0].Assigned);
+            Assert.AreEqual(1, groups.Groups[0].Completed);
+            Assert.AreEqual(0, finished);
+        }
+
         // ── IMonsterFactory / ISpawnZoneProvider 대역 ──
 
         public GameObject Spawn(MonsterDef def, Vector3 position, Quaternion rotation)
